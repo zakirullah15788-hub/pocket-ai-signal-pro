@@ -56,14 +56,12 @@ The demo key serves EUR/USD only; other majors need your own **free** key (10 se
 
 ## Live status (2026-12-09)
 
-- **Repository**: https://github.com/zakirullah15788-hub/pocket-ai-signal-pro — pushed and verified (all 63 files).
+- **Repository**: https://github.com/zakirullah15788-hub/pocket-ai-signal-pro — 68 files, verified via API.
 - **CI**: `tests` workflow green on every push (typecheck + 50 tests + both builds) — https://github.com/zakirullah15788-hub/pocket-ai-signal-pro/actions
-- **Frontend**: the deploy workflow builds and publishes on every `frontend/**` push. To light up the GitHub Pages URL, flip the one-time toggle once: **Settings → Pages → Build and deployment → Source: GitHub Actions**. The next push (or any re-run) deploys to:
-  `https://zakirullah15788-hub.github.io/pocket-ai-signal-pro/`
-  Until then the workflow detects the missing Pages site and skips deploy with a green run and a visible notice (it never fails the build for this).
-- **Worker (backend)**: the ready-to-deploy bundle is committed at [`dist/worker.js`](dist/worker.js) (built by CI on every push). Deploy it on a phone in ~3 minutes: dash.cloudflare.com → Workers & Pages → Create → Worker → paste `dist/worker.js` → add your secrets (see `.env.example` and docs/DEPLOYMENT.md). No Cloudflare account connection or wrangler CLI needed.
-- **Data**: normal markets run on Twelve Data. The sandbox-verified live chain used the documented demo key (EUR/USD only, 28/28 E2E checks passed); for all majors get a free key at https://twelvedata.com/pricing and set it as the Worker secret `TWELVEDATA_API_KEY`.
-- **OTC**: without an authorized OTCharts key the app shows the honest 503 banner — never forex-substituted prices.
+- **Frontend LIVE**: https://zakirullah15788-hub.github.io/pocket-ai-signal-pro/ — GitHub Pages runs in legacy branch mode: the repo root (`index.html` + `assets/` + `.nojekyll`) is the published site; the `pages-build-deployment` workflow rebuilds it on every push. The `deploy frontend` workflow detects this mode and skips its `deploy-pages` step cleanly (green run, no conflicts).
+- **Worker (backend)**: the ready-to-deploy bundle is committed at [`dist/worker.js`](dist/worker.js) (rebuilt by CI on every push). It has been verified running on the real Cloudflare edge (temporary preview deploy, `/health` 200). Deploy it to your own account in ~3 minutes from a phone: dash.cloudflare.com → Workers & Pages → Create → Worker → paste `dist/worker.js` → add secrets (`.env.example` lists them; docs/DEPLOYMENT.md has the full walkthrough). Then paste the Worker URL once into the app's ⚙ Settings.
+- **Data**: normal markets run on Twelve Data. The verified live chain used the documented demo key (EUR/USD only — 28/28 E2E checks passed, worker-vs-direct-provider drift 0.000000, M5 bars exactly 5-minute spaced); for all majors get a free key at https://twelvedata.com/pricing and set it as the Worker secret `TWELVEDATA_API_KEY`.
+- **OTC**: without an authorized OTCharts key the app shows the honest 503 banner — never forex-substituted prices (verified live, exact banner text).
 
 ## Honest limitations
 
