@@ -58,28 +58,41 @@ export async function narrate(
     },
   };
   try {
-    const res = await fetchFn(`${base}/v1/chat/completions`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${cfg.apiKey}` },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: `Narrate this verified snapshot for the trader in plain English. Snapshot JSON:\n${JSON.stringify(userPayload)}` },
-        ],
-        temperature: 0.2,
-        max_tokens: 220,
-      }),
-      signal: AbortSignal.timeout(12_000),
+    const payload = JSON.stringify({
+      model,
+      messages: [
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "user", content: `Narrate this verified snapshot for the trader in plain English. Snapshot JSON:\n${JSON.stringify(userPayload)}` },
+      ],
+      temperature: 0.2,
+      max_tokens: 220,
     });
-    if (!res.ok) return null;
-    const body: any = await res.json().catch(() => null);
-    const text: string | undefined = body?.choices?.[0]?.message?.content?.trim?.();
-    if (!text) return null;
-    // sanity: the narration must mention the same direction as the TA engine
-    if (signal.direction === "BUY" && !/\b(buy|bullish|up)\b/i.test(text)) return null;
-    if (signal.direction === "SELL" && !/\b(sell|bearish|down)\b/i.test(text)) return null;
-    return { text: text.slice(0, 600), model: body?.model ?? model };
+    // Measured live (2026-12-09): GRSAI's gateway intermittently answers 400
+    // "openai api error, please try again" for identical payloads, and
+    // completion latency varies ~6-35s. A single 12s attempt dropped most
+    // narrations, so: two attempts, 20s budget each, small backoff between.
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const res = await fetchFn(`${base}/v1/chat/completions`, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${cfg.apiKey}` },
+          body: payload,
+          signal: AbortSignal.timeout(20_000),
+        });
+        if (!res.ok) throw new Error(`grsai http ${res.status}`);
+        const body: any = await res.json().catch(() => null);
+        const text: string | undefined = body?.choices?.[0]?.message?.content?.trim?.();
+        if (!text) throw new Error("grsai empty content");
+        // sanity: the narration must mention the same direction as the TA engine
+        if (signal.direction === "BUY" && !/\b(buy|bullish|up)\b/i.test(text)) throw new Error("grsai direction mismatch");
+        if (signal.direction === "SELL" && !/\b(sell|bearish|down)\b/i.test(text)) throw new Error("grsai direction mismatch");
+        return { text: text.slice(0, 600), model: body?.model ?? model };
+      } catch {
+        if (attempt >= 2) return null;
+        await new Promise((r) => setTimeout(r, 600));
+      }
+    }
+    return null;
   } catch {
     return null;
   }
