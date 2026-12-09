@@ -1,0 +1,21 @@
+name = "pocket-ai-signal-pro"
+main = "dist/worker.js"
+compatibility_date = "2026-10-01"
+
+# Secrets and non-secret vars are set in the Cloudflare dashboard
+# (Workers & Pages → your worker → Settings → Variables and Secrets).
+# Optional KV bindings, created in Storage & Databases → KV:
+#
+# [[kv_namespaces]]
+# binding = "RATE_LIMIT_KV"
+# id = "<namespace-id>"
+#
+# [[kv_namespaces]]
+# binding = "STATE_KV"
+# id = "<namespace-id>"
+
+[vars]
+# GRSAI_MODEL = "gemini-2.5-flash"
+# GRSAI_BASE_URL = "https://grsaiapi.com"
+# ALLOWED_ORIGIN = "https://<you>.github.io"
+# DAILY_TWELVEDATA_CAP = "720"

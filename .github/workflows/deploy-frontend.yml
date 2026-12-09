@@ -1,0 +1,71 @@
+name: deploy frontend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - "shared/src/**"
+      - ".github/workflows/deploy-frontend.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm --prefix frontend install
+      - run: npm --prefix frontend run build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Ensure GitHub Pages site exists (build_type=workflow)
+        env:
+          GH_JOB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          code=$(curl -s -o /tmp/pages.json -w "%{http_code}" -X POST \
+            -H "Authorization: Bearer $GH_JOB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/pages" \
+            -d '{"build_type":"workflow"}')
+          echo "bootstrap HTTP $code"
+          cat /tmp/pages.json || true
+          if [ "$code" = "201" ]; then
+            echo "Pages site created."
+          elif [ "$code" = "409" ]; then
+            echo "Pages site already exists — continuing."
+          elif [ "$code" = "403" ]; then
+            echo "::notice::GitHub blocked programmatic Pages enablement for this repo. The site must be enabled once in the web UI: Settings → Pages → Source: GitHub Actions. Until then this deploy step is skipped (the build artifact is valid and deployment will succeed automatically on the next run after you enable it)."
+            echo "SKIP_DEPLOY=true" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Pages bootstrap returned $code — if deploy fails below, enable Pages manually: Settings → Pages → Source: GitHub Actions"
+          fi
+      - id: deployment
+        if: env.SKIP_DEPLOY != 'true'
+        uses: actions/deploy-pages@v4
+      - name: Report skip
+        if: env.SKIP_DEPLOY == 'true'
+        run: |
+          echo "Deploy skipped - Pages not enabled yet."
+          echo "Frontend assets are also published via jsDelivr CDN (see README)."

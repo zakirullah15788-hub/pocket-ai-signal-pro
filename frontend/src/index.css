@@ -1,0 +1,45 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  @apply bg-bg text-slate-200 antialiased;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+}
+
+/* no tap highlight on control surfaces */
+button, a, select, input {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.panel {
+  @apply bg-panel/80 border border-edge rounded-xl;
+}
+
+.chip {
+  @apply inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold;
+}
+
+.field {
+  @apply w-full rounded-lg border border-edge bg-bg/60 px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:ring-1 focus:ring-neon/60;
+}
+
+.btn {
+  @apply select-none rounded-lg px-4 py-2.5 text-sm font-semibold transition active:scale-[0.98];
+}
+
+.btn-primary {
+  @apply btn bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 hover:bg-cyan-500/30;
+}
+
+/* thin scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #1e293b transparent;
+}
