@@ -718,7 +718,7 @@ var TD_TO_SYMBOL = {
 };
 var TD_INTERVAL = { M1: "1min", M5: "5min" };
 var TwelveDataProvider = class {
-  constructor(apiKey, fetchFn = fetch) {
+  constructor(apiKey, fetchFn = ((...a) => globalThis.fetch(...a))) {
     this.apiKey = apiKey;
     this.fetchFn = fetchFn;
   }
@@ -790,7 +790,7 @@ function tdValuesToCandles(rows, timeframe) {
 }
 var OT_TF = { M1: 60, M5: 300 };
 var OtchartsProvider = class {
-  constructor(apiKey, fetchFn = fetch) {
+  constructor(apiKey, fetchFn = ((...a) => globalThis.fetch(...a))) {
     this.apiKey = apiKey;
     this.fetchFn = fetchFn;
   }
@@ -840,7 +840,7 @@ function otErrorMessage(body2, status) {
   if (typeof body2?.error === "string" && body2.error) return `OTCharts: ${body2.error}`;
   return `OTCharts HTTP ${status}`;
 }
-function buildProviders(env, fetchFn = fetch) {
+function buildProviders(env, fetchFn = ((...a) => globalThis.fetch(...a))) {
   return [
     new TwelveDataProvider(env.TWELVEDATA_API_KEY, fetchFn),
     new OtchartsProvider(env.OTCHARTS_API_KEY, fetchFn)
@@ -996,7 +996,7 @@ Rules:
 - If asked for a direction, restate the snapshot's direction exactly.
 - 2-4 short sentences, plain language, for a mobile dashboard. No emojis.
 - No financial advice, no profit promises, no "guaranteed" language.`;
-async function narrate(cfg, signal, snapshot, fetchFn = fetch) {
+async function narrate(cfg, signal, snapshot, fetchFn = ((...a) => globalThis.fetch(...a))) {
   if (!cfg.apiKey) return null;
   const base = (cfg.baseUrl ?? "https://grsaiapi.com").replace(/\/+$/, "");
   const model = cfg.model ?? "gemini-2.5-flash";
@@ -1057,7 +1057,7 @@ ${JSON.stringify(userPayload)}` }
 }
 
 // worker/src/notify/telegram.ts
-async function sendTelegram(cfg, text, fetchFn = fetch) {
+async function sendTelegram(cfg, text, fetchFn = ((...a) => globalThis.fetch(...a))) {
   if (!cfg.botToken || !cfg.chatId) return { sent: false, error: "TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not configured" };
   try {
     const res = await fetchFn(`https://api.telegram.org/bot${cfg.botToken}/sendMessage`, {

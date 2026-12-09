@@ -12,7 +12,7 @@ export interface TelegramConfig {
 export async function sendTelegram(
   cfg: TelegramConfig,
   text: string,
-  fetchFn: typeof fetch = fetch,
+  fetchFn: typeof fetch = ((...a) => globalThis.fetch(...a)) as typeof fetch,
 ): Promise<{ sent: boolean; error?: string }> {
   if (!cfg.botToken || !cfg.chatId) return { sent: false, error: "TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not configured" };
   try {

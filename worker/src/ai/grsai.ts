@@ -33,7 +33,7 @@ export async function narrate(
   cfg: GrsaiConfig,
   signal: Signal,
   snapshot: Record<string, unknown>,
-  fetchFn: typeof fetch = fetch,
+  fetchFn: typeof fetch = ((...a) => globalThis.fetch(...a)) as typeof fetch,
 ): Promise<GrsaiNarration | null> {
   if (!cfg.apiKey) return null;
   const base = (cfg.baseUrl ?? "https://grsaiapi.com").replace(/\/+$/, "");

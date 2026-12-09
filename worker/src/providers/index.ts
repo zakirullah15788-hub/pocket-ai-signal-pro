@@ -42,7 +42,7 @@ const TD_INTERVAL: Record<Timeframe, string> = { M1: "1min", M5: "5min" };
 export class TwelveDataProvider implements CandleProvider {
   id = "twelvedata";
   label = "Twelve Data";
-  constructor(private apiKey: string | undefined, private fetchFn: typeof fetch = fetch) {}
+  constructor(private apiKey: string | undefined, private fetchFn: typeof fetch = ((...a) => globalThis.fetch(...a)) as typeof fetch) {}
 
   serves(market: "NORMAL" | "OTC", assetId: string): boolean {
     return market === "NORMAL" && assetId in TD_TO_SYMBOL;
@@ -129,7 +129,7 @@ const OT_TF: Record<Timeframe, number> = { M1: 60, M5: 300 };
 export class OtchartsProvider implements CandleProvider {
   id = "otcharts";
   label = "OTCharts (authorized Pocket Option OTC feed)";
-  constructor(private apiKey: string | undefined, private fetchFn: typeof fetch = fetch) {}
+  constructor(private apiKey: string | undefined, private fetchFn: typeof fetch = ((...a) => globalThis.fetch(...a)) as typeof fetch) {}
 
   serves(market: "NORMAL" | "OTC", assetId: string): boolean {
     return market === "OTC" && assetId.endsWith("_otc");
@@ -182,7 +182,7 @@ function otErrorMessage(body: any, status: number): string {
 
 // ---------------------------------------------------------------- registry
 
-export function buildProviders(env: { TWELVEDATA_API_KEY?: string; OTCHARTS_API_KEY?: string }, fetchFn: typeof fetch = fetch): CandleProvider[] {
+export function buildProviders(env: { TWELVEDATA_API_KEY?: string; OTCHARTS_API_KEY?: string }, fetchFn: typeof fetch = ((...a) => globalThis.fetch(...a)) as typeof fetch): CandleProvider[] {
   return [
     new TwelveDataProvider(env.TWELVEDATA_API_KEY, fetchFn),
     new OtchartsProvider(env.OTCHARTS_API_KEY, fetchFn),
