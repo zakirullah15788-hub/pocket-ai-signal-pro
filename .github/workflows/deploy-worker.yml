@@ -7,6 +7,14 @@ on:
         description: "Optional note for this deploy"
         required: false
         default: ""
+  push:
+    branches: [main]
+    paths:
+      - "worker/src/**"
+      - "shared/src/**"
+      - "dist/worker.js"
+      - "wrangler.toml"
+      - ".github/workflows/deploy-worker.yml"
 
 # Deploys dist/worker.js to Cloudflare Workers (name: pocket-ai-signal-pro,
 # from wrangler.toml) and pushes runtime secrets.
