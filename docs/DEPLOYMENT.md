@@ -4,6 +4,13 @@ Every step below works in Chrome on Android. GitHub is used via its mobile websi
 
 Estimated time: ~30 minutes.
 
+> **✅ LIVE STATUS (2026-12-09):** This stack is already deployed and verified:
+> - **App:** https://zakirullah15788-hub.github.io/pocket-ai-signal-pro/ (GitHub Pages, legacy branch mode — repo root is the site)
+> - **Worker:** https://pocket-ai-signal-pro.zakirullah15788.workers.dev (Cloudflare; KV-backed rate limit + state)
+> - The frontend ships with the worker URL baked in — no ⚙ setup needed on first open.
+> - Provider state: Twelve Data **demo key** (limited — replace with a personal free key for real usage), GRSAI AI narration **configured**, OTCharts **not set → OTC honestly unavailable**, Telegram **not set → no notifications**.
+> - Verified live: `/health` 200, CORS exact-origin, 120 real candles on EUR/USD M1, honest WAIT verdicts, no key leakage. Remaining optional keys: a personal Twelve Data key, OTCharts, Telegram (see §0).
+
 ---
 
 ## 0. Accounts you need (create on your phone)
