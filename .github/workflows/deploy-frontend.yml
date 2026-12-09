@@ -39,27 +39,28 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Ensure GitHub Pages site exists (build_type=workflow)
+      - name: Detect Pages mode (workflow vs legacy branch)
         env:
           GH_JOB_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          code=$(curl -s -o /tmp/pages.json -w "%{http_code}" -X POST \
+          # Legacy branch mode: the repo root IS the published site (index.html + assets/).
+          # Workflow mode: this workflow deploys the built artifact via deploy-pages.
+          code=$(curl -s -o /tmp/pages.json -w "%{http_code}" \
             -H "Authorization: Bearer $GH_JOB_TOKEN" \
             -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/$REPO/pages" \
-            -d '{"build_type":"workflow"}')
-          echo "bootstrap HTTP $code"
-          cat /tmp/pages.json || true
-          if [ "$code" = "201" ]; then
-            echo "Pages site created."
-          elif [ "$code" = "409" ]; then
-            echo "Pages site already exists — continuing."
-          elif [ "$code" = "403" ]; then
-            echo "::notice::GitHub blocked programmatic Pages enablement for this repo. The site must be enabled once in the web UI: Settings → Pages → Source: GitHub Actions. Until then this deploy step is skipped (the build artifact is valid and deployment will succeed automatically on the next run after you enable it)."
-            echo "SKIP_DEPLOY=true" >> "$GITHUB_ENV"
+            "https://api.github.com/repos/$REPO/pages")
+          echo "pages GET HTTP $code"
+          if [ "$code" = "200" ]; then
+            build_type=$(cat /tmp/pages.json | python3 -c "import json,sys; print(json.load(sys.stdin).get('build_type','legacy'))" 2>/dev/null || echo legacy)
+            echo "Pages build_type: $build_type"
+            if [ "$build_type" = "legacy" ]; then
+              echo "::notice::Pages runs in legacy branch mode (root of main is the site, already deployed by the pages-build-deployment workflow). Skipping deploy-pages to avoid conflicts. To switch: Settings → Pages → Source: GitHub Actions."
+              echo "SKIP_DEPLOY=true" >> "$GITHUB_ENV"
+            fi
           else
-            echo "::warning::Pages bootstrap returned $code — if deploy fails below, enable Pages manually: Settings → Pages → Source: GitHub Actions"
+            echo "::notice::Cannot read Pages config (HTTP $code). If Pages is enabled in legacy mode, the branch itself is the site. Attempting deploy-pages anyway."
+            cat /tmp/pages.json || true
           fi
       - id: deployment
         if: env.SKIP_DEPLOY != 'true'
@@ -67,5 +68,4 @@ jobs:
       - name: Report skip
         if: env.SKIP_DEPLOY == 'true'
         run: |
-          echo "Deploy skipped - Pages not enabled yet."
-          echo "Frontend assets are also published via jsDelivr CDN (see README)."
+          echo "Deploy skipped - Pages runs in legacy branch mode (repo root is the site; pages-build-deployment workflow handles it)."
