@@ -62,6 +62,10 @@ jobs:
               missing=1
             fi
           done
+          if [ $missing -ne 0 ]; then
+            echo "::notice::Cloudflare repo secrets are not configured — skipping CI deploy (the worker was deployed manually via the CF API and is live). Add CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and TWELVEDATA_API_KEY to let CI deploy future pushes."
+            exit 1
+          fi
           echo "optional secrets status:"
           [ -n "$OTC_KEY" ]  && echo "  OTCHARTS_API_KEY: set"    || echo "  OTCHARTS_API_KEY: not set → OTC stays honestly unavailable"
           [ -n "$GRSAI_KEY" ] && echo "  GRSAI_API_KEY: set"      || echo "  GRSAI_API_KEY: not set → TA-only mode (no AI narration)"
