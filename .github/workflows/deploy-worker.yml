@@ -1,0 +1,153 @@
+name: deploy-worker
+
+on:
+  workflow_dispatch:
+    inputs:
+      note:
+        description: "Optional note for this deploy"
+        required: false
+        default: ""
+
+# Deploys dist/worker.js to Cloudflare Workers (name: pocket-ai-signal-pro,
+# from wrangler.toml) and pushes runtime secrets.
+#
+# Required repo secrets (Settings → Secrets and variables → Actions):
+#   CLOUDFLARE_API_TOKEN   Account | Workers Scripts: Edit (+ Account Settings: Read)
+#   CLOUDFLARE_ACCOUNT_ID  dashboard → Workers & Pages → right sidebar
+#   TWELVEDATA_API_KEY     twelvedata.com free key ("demo" works for a smoke test)
+# Optional:
+#   OTCHARTS_API_KEY, GRSAI_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, ADMIN_KEY
+#
+# Non-secret vars (ALLOWED_ORIGIN) come from wrangler.toml [vars] on deploy.
+
+concurrency:
+  group: deploy-worker
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Preflight — check repo secrets (names only, values never printed)
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TD_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
+          OTC_KEY: ${{ secrets.OTCHARTS_API_KEY }}
+          GRSAI_KEY: ${{ secrets.GRSAI_API_KEY }}
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ADMIN: ${{ secrets.ADMIN_KEY }}
+        run: |
+          set -eu
+          missing=0
+          for v in CF_API_TOKEN CF_ACCOUNT_ID TD_KEY; do
+            if [ -z "${!v}" ]; then
+              echo "::error title=Missing repo secret::$v is not set (repo Settings → Secrets → Actions)"
+              missing=1
+            fi
+          done
+          echo "optional secrets status:"
+          [ -n "$OTC_KEY" ]  && echo "  OTCHARTS_API_KEY: set"    || echo "  OTCHARTS_API_KEY: not set → OTC stays honestly unavailable"
+          [ -n "$GRSAI_KEY" ] && echo "  GRSAI_API_KEY: set"      || echo "  GRSAI_API_KEY: not set → TA-only mode (no AI narration)"
+          [ -n "$TG_TOKEN" ] && echo "  TELEGRAM_BOT_TOKEN: set"  || echo "  TELEGRAM_BOT_TOKEN: not set → no notifications"
+          [ -n "$TG_CHAT" ]  && echo "  TELEGRAM_CHAT_ID: set"    || echo "  TELEGRAM_CHAT_ID: not set"
+          [ -n "$ADMIN" ]    && echo "  ADMIN_KEY: set"           || echo "  ADMIN_KEY: not set → /notify-test stays closed"
+          [ $missing -eq 0 ] || exit 1
+
+      - name: Typecheck, test, build worker bundle
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build:worker
+          test -s dist/worker.js
+
+      - name: Install wrangler
+        run: npm i -D wrangler@latest
+
+      - name: Deploy worker (bundle + [vars] from wrangler.toml)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy
+
+      - name: Push runtime secrets to the worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TD_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
+          OTC_KEY: ${{ secrets.OTCHARTS_API_KEY }}
+          GRSAI_KEY: ${{ secrets.GRSAI_API_KEY }}
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ADMIN: ${{ secrets.ADMIN_KEY }}
+        run: |
+          set -eu
+          put() { # put SECRET_NAME VALUE — skipped silently when value is empty
+            if [ -n "$2" ]; then
+              printf '%s' "$2" | npx wrangler secret put "$1" --name pocket-ai-signal-pro >/dev/null
+              echo "  secret set: $1"
+            else
+              echo "  skipped (not configured): $1"
+            fi
+          }
+          put TWELVEDATA_API_KEY "$TD_KEY"
+          put OTCHARTS_API_KEY "$OTC_KEY"
+          put GRSAI_API_KEY "$GRSAI_KEY"
+          put TELEGRAM_BOT_TOKEN "$TG_TOKEN"
+          put TELEGRAM_CHAT_ID "$TG_CHAT"
+          put ADMIN_KEY "$ADMIN"
+
+      - name: Resolve workers.dev subdomain
+        id: sub
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -eu
+          sub=$(curl -sf -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" \
+            | jq -r '.result.subdomain // empty' || true)
+          if [ -n "$sub" ]; then
+            echo "subdomain=$sub" >> "$GITHUB_OUTPUT"
+            echo "workers.dev subdomain: $sub"
+          else
+            echo "subdomain=" >> "$GITHUB_OUTPUT"
+            echo "::warning::subdomain lookup failed — skipping in-CI smoke test"
+          fi
+
+      - name: Smoke-test deployed worker (GET /health)
+        if: steps.sub.outputs.subdomain != ''
+        run: |
+          set -eu
+          url="https://pocket-ai-signal-pro.${{ steps.sub.outputs.subdomain }}.workers.dev"
+          code=""
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o /tmp/health.json -w '%{http_code}' --max-time 20 "$url/health" || true)
+            [ "$code" = "200" ] && break
+            echo "attempt $i → HTTP $code; retrying in 10s"
+            sleep 10
+          done
+          if [ "$code" != "200" ]; then
+            echo "::error::/health did not return 200 (last: $code)"
+            exit 1
+          fi
+          echo "/health → 200 OK from $url"
+          head -c 800 /tmp/health.json; echo
+
+      - name: Job summary
+        if: steps.sub.outputs.subdomain != ''
+        run: |
+          {
+            echo "### Worker deployed"
+            echo "URL: https://pocket-ai-signal-pro.${{ steps.sub.outputs.subdomain }}.workers.dev"
+            echo "Smoke test: \`GET /health\` → 200 OK"
+          } >> "$GITHUB_STEP_SUMMARY"

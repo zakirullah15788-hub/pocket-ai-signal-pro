@@ -17,5 +17,5 @@ compatibility_date = "2026-10-01"
 [vars]
 # GRSAI_MODEL = "gemini-2.5-flash"
 # GRSAI_BASE_URL = "https://grsaiapi.com"
-# ALLOWED_ORIGIN = "https://<you>.github.io"
+ALLOWED_ORIGIN = "https://zakirullah15788-hub.github.io"
 # DAILY_TWELVEDATA_CAP = "720"

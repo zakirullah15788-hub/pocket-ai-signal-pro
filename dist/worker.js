@@ -1020,28 +1020,37 @@ async function narrate(cfg, signal, snapshot, fetchFn = fetch) {
     }
   };
   try {
-    const res = await fetchFn(`${base}/v1/chat/completions`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${cfg.apiKey}` },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: `Narrate this verified snapshot for the trader in plain English. Snapshot JSON:
+    const payload = JSON.stringify({
+      model,
+      messages: [
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "user", content: `Narrate this verified snapshot for the trader in plain English. Snapshot JSON:
 ${JSON.stringify(userPayload)}` }
-        ],
-        temperature: 0.2,
-        max_tokens: 220
-      }),
-      signal: AbortSignal.timeout(12e3)
+      ],
+      temperature: 0.2,
+      max_tokens: 220
     });
-    if (!res.ok) return null;
-    const body2 = await res.json().catch(() => null);
-    const text = body2?.choices?.[0]?.message?.content?.trim?.();
-    if (!text) return null;
-    if (signal.direction === "BUY" && !/\b(buy|bullish|up)\b/i.test(text)) return null;
-    if (signal.direction === "SELL" && !/\b(sell|bearish|down)\b/i.test(text)) return null;
-    return { text: text.slice(0, 600), model: body2?.model ?? model };
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const res = await fetchFn(`${base}/v1/chat/completions`, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${cfg.apiKey}` },
+          body: payload,
+          signal: AbortSignal.timeout(2e4)
+        });
+        if (!res.ok) throw new Error(`grsai http ${res.status}`);
+        const body2 = await res.json().catch(() => null);
+        const text = body2?.choices?.[0]?.message?.content?.trim?.();
+        if (!text) throw new Error("grsai empty content");
+        if (signal.direction === "BUY" && !/\b(buy|bullish|up)\b/i.test(text)) throw new Error("grsai direction mismatch");
+        if (signal.direction === "SELL" && !/\b(sell|bearish|down)\b/i.test(text)) throw new Error("grsai direction mismatch");
+        return { text: text.slice(0, 600), model: body2?.model ?? model };
+      } catch {
+        if (attempt >= 2) return null;
+        await new Promise((r) => setTimeout(r, 600));
+      }
+    }
+    return null;
   } catch {
     return null;
   }
